@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Enrollment – SCHOOL-DB</title>
+<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
+<style>
+  body {
+    margin: 40px auto;
+    max-width: 500px;
+    padding: 0 20px;
+    font-family: Georgia, serif;
+    font-size: 14px;
+    color: #222;
+    background: #fff;
+  }
+
+  h2 {
+    font-size: 16px;
+    font-weight: normal;
+    border-bottom: 1px solid #ccc;
+    padding-bottom: 8px;
+    margin-bottom: 4px;
+  }
+
+  .sub { font-size: 12px; color: #888; margin-bottom: 24px; }
+
+  .field { margin-bottom: 14px; }
+
+  label { display: block; font-size: 12px; margin-bottom: 4px; color: #555; }
+
+  input {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid #bbb;
+    font-family: Georgia, serif;
+    font-size: 14px;
+    color: #222;
+    background: #fff;
+    box-sizing: border-box;
+  }
+
+  input:focus { outline: none; border-color: #555; }
+  input:disabled { background: #f7f7f7; color: #aaa; border-color: #ddd; }
+
+  .row { display: flex; gap: 14px; }
+  .row .field { flex: 1; }
+
+  .buttons { margin-top: 20px; display: flex; gap: 8px; }
+
+  button {
+    padding: 7px 18px;
+    font-family: Georgia, serif;
+    font-size: 13px;
+    border: 1px solid #bbb;
+    background: #fff;
+    color: #222;
+    cursor: pointer;
+  }
+
+  button:hover:not(:disabled) { background: #f0f0f0; }
+  button:disabled { color: #bbb; border-color: #ddd; cursor: default; }
+  #btnSave, #btnUpdate { border-color: #555; }
+
+  #msg { margin-top: 14px; font-size: 12px; color: #555; min-height: 16px; }
+  #msg.err { color: #b00; }
+  #msg.ok  { color: #080; }
+</style>
+</head>
+<body>
+
+<h2>Student Enrollment Form</h2>
+<p class="sub">SCHOOL-DB &rsaquo; STUDENT-TABLE</p>
+
+<div class="field">
+  <label>Roll No. &nbsp;<small style="color:#aaa">(Primary Key)</small></label>
+  <input type="text" id="rollNo" placeholder="Enter roll number" autocomplete="off" />
+</div>
+
+<div class="field">
+  <label>Full Name</label>
+  <input type="text" id="fullName" placeholder="Full name" disabled />
+</div>
+
+<div class="row">
+  <div class="field">
+    <label>Class</label>
+    <input type="text" id="cls" placeholder="e.g. 10-A" disabled />
+  </div>
+  <div class="field">
+    <label>Birth Date</label>
+    <input type="date" id="birthDate" disabled />
+  </div>
+</div>
+
+<div class="field">
+  <label>Address</label>
+  <input type="text" id="address" placeholder="Residential address" disabled />
+</div>
+
+<div class="field">
+  <label>Enrollment Date</label>
+  <input type="date" id="enrollDate" disabled />
+</div>
+
+<div class="buttons">
+  <button id="btnSave"   disabled>Save</button>
+  <button id="btnUpdate" disabled>Update</button>
+  <button id="btnReset"  disabled>Reset</button>
+</div>
+
+
+
+<script>
+
+  var TOKEN   = "YOUR KEY HERE";
+  var DB_NAME = "SCHOOL-DB";
+  var REL     = "STUDENT-DATA";
+  var JPDB_URL = "http://api.login2explore.com:5577";
+ 
+
+  function resetForm() {
+    $("#rollNo").val("").prop("disabled", false);
+
+    $("#fullName, #cls, #birthDate, #address, #enrollDate")
+      .val("").prop("disabled", true);
+
+    $("#btnSave, #btnUpdate, #btnReset").prop("disabled", true);
+    
+    $("#rollNo").focus();
+  }
+
+  function getFormData() {
+    return {
+      rollNo    : $("#rollNo").val().trim(),
+      fullName  : $("#fullName").val().trim(),
+      cls       : $("#cls").val().trim(),
+      birthDate : $("#birthDate").val(),
+      address   : $("#address").val().trim(),
+      enrollDate: $("#enrollDate").val()
+    };
+  }
+
+  function allFilled(data) {
+    return Object.values(data).every(function(v){ return v !== ""; });
+  }
+
+  function fillForm(rec) {
+    $("#fullName").val(rec.fullName);
+    $("#cls").val(rec.cls);
+    $("#birthDate").val(rec.birthDate);
+    $("#address").val(rec.address);
+    $("#enrollDate").val(rec.enrollDate);
+  }
+
+  function buildGetRequest(rollNo) {
+    return JSON.stringify({
+      token  : TOKEN,
+      dbName : DB_NAME,
+      rel    : REL,
+      cmd    : "GET",
+      jsonStr: { rollNo: rollNo }
+    });
+  }
+
+
+  function buildPutRequest(data) {
+    return JSON.stringify({
+      token  : TOKEN,
+      dbName : DB_NAME,
+      rel    : REL,
+      cmd    : "PUT",
+      jsonStr: data
+    });
+  }
+
+ 
+  function buildUpdateRequest(data) {
+    return JSON.stringify({
+      token  : TOKEN,
+      dbName : DB_NAME,
+      rel    : REL,
+      cmd    : "UPDATE",
+      jsonStr: data
+    });
+  }
+
+  function sendRequest(reqString, callback) {
+    $.ajax({
+      url     : JPDB_URL + "/api/iml",
+      type    : "POST",
+      data    : reqString,
+      success : function(result) { callback(JSON.parse(result)); },
+      error   : function(err)    { callback(JSON.parse(err.responseText)); }
+    });
+  }
+
+
+  function lookupRollNo() {
+    var key = $("#rollNo").val().trim();
+    if (!key) { showMsg("Roll No. cannot be empty.", "err"); return; }
+
+    var req = buildGetRequest(key);
+
+    sendRequest(req, function(result) {
+
+      if (result.status === 200) {
+
+        fillForm(result.data);
+        $("#fullName, #cls, #birthDate, #address, #enrollDate").prop("disabled", false);
+        $("#rollNo").prop("disabled", true);
+        $("#btnSave").prop("disabled", true);
+        $("#btnUpdate, #btnReset").prop("disabled", false);
+        showMsg("Record found. Edit and click Update.", "ok");
+        $("#fullName").focus();
+
+      } else {
+
+       
+        $("#fullName, #cls, #birthDate, #address, #enrollDate")
+          .val("").prop("disabled", false);
+        $("#btnSave, #btnReset").prop("disabled", false);
+        $("#btnUpdate").prop("disabled", true);
+        showMsg("New roll number. Fill details and click Save.");
+        $("#fullName").focus();
+
+      }
+    });
+  }
+
+
+  $("#btnSave").click(function() {
+    var data = getFormData();
+    if (!allFilled(data)) { showMsg("All fields are required.", "err"); return; }
+
+    var req = buildPutRequest(data);
+
+    sendRequest(req, function(result) {
+      if (result.status === 200) {
+        showMsg("Saved — Roll No. " + data.rollNo + " added.", "ok");
+        setTimeout(resetForm, 1000);
+      } else {
+        showMsg("Error: " + result.message, "err");
+      }
+    });
+  });
+
+
+
+  $("#btnUpdate").click(function() {
+    var data = getFormData();
+  
+    data.rollNo = $("#rollNo").val().trim();
+    if (!allFilled(data)) { showMsg("All fields are required.", "err"); return; }
+
+    var req = buildUpdateRequest(data);
+
+    sendRequest(req, function(result) {
+      if (result.status === 200) {
+        showMsg("Updated — Roll No. " + data.rollNo + " changed.", "ok");
+        setTimeout(resetForm, 1000);
+      } else {
+        showMsg("Error: " + result.message, "err");
+      }
+    });
+  });
+
+
+  $("#btnReset").click(resetForm);
+
+  $("#rollNo").on("keydown", function(e) {
+    if (e.key === "Enter") lookupRollNo();
+  });
+  $("#rollNo").on("blur", function() {
+    if ($(this).val().trim()) lookupRollNo();
+  });
+
+
+  resetForm();
+
+</script>
+</body>
+</html>
